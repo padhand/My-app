@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PWA Forge V4 (Fullscreen Preview)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Cropper.js CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" />
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Animation */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+        
+        .rotate-icon { transition: transform 0.3s ease; }
+        .rotate-closed { transform: rotate(-90deg); }
+
+        /* Preview Overlay Styles */
+        #previewOverlay {
+            backdrop-filter: blur(5px);
+        }
+        
+        /* Mobile Frame for Desktop View */
+        .mobile-frame {
+            border: 14px solid #1e293b;
+            border-radius: 36px;
+            overflow: hidden;
+            position: relative;
+            background: white;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            aspect-ratio: 9/19;
+            height: 85vh;
+            max-width: 90vw;
+            margin: auto;
+            transition: all 0.3s ease;
+        }
+
+        /* Fullscreen on Mobile */
+        @media (max-width: 640px) {
+            .mobile-frame {
+                border: none;
+                border-radius: 0;
+                height: 100vh;
+                width: 100vw;
+                max-width: none;
+            }
+            .notch { display: none; } 
+        }
+
+        .notch {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40%;
+            height: 28px;
+            background: #1e293b;
+            border-bottom-left-radius: 14px;
+            border-bottom-right-radius: 14px;
+            z-index: 50;
+        }
+
+        /* Long Press Progress Bar */
+        .long-press-indicator {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 100;
+        }
+        .long-press-svg circle {
+            fill: none;
+            stroke: white;
+            stroke-width: 4;
+            stroke-dasharray: 200;
+            stroke-dashoffset: 200;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+            transition: stroke-dashoffset 1s linear; 
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-slate-800 font-sans h-screen flex flex-col overflow-hidden">
+
+    <!-- Navbar -->
+    <nav class="bg-slate-900 text-white p-3 shadow-lg z-50 flex-none">
+        <div class="container mx-auto flex justify-between items-center max-w-5xl">
+            <div class="flex items-center gap-2">
+                <div class="bg-gradient-to-tr from-blue-500 to-purple-500 w-8 h-8 rounded-lg flex items-center justify-center shadow-lg">
+                    <i class="fa-solid fa-rocket text-white text-sm"></i>
+                </div>
+                <h1 class="text-lg font-bold tracking-wide hidden sm:block">PWA Forge <span class="text-xs bg-green-500 text-white px-2 py-0.5 rounded ml-1 font-normal">v4</span></h1>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="openPreview()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-full font-semibold text-sm shadow-md transition-all flex items-center gap-2 animate-pulse hover:animate-none">
+                    <i class="fa-solid fa-mobile-screen"></i> Live Preview
+                </button>
+                <button onclick="window.location.reload()" class="text-xs bg-slate-800 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded transition-colors border border-slate-700">
+                    <i class="fa-solid fa-rotate-right"></i> Reset
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 overflow-y-auto p-4 pb-24">
+        <div class="container mx-auto max-w-4xl space-y-6">
+
+            <!-- Section 1: Configuration -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden transition-all duration-300" id="section-config">
+                <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center cursor-pointer select-none" onclick="toggleSection('config-content', 'icon-config')">
+                    <h2 class="font-semibold text-gray-700 flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-blue-500"></i> App Configuration
+                    </h2>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-gray-400 hidden sm:inline">Step 1 of 3</span>
+                        <i id="icon-config" class="fa-solid fa-chevron-down rotate-icon text-gray-400"></i>
+                    </div>
+                </div>
+                <div id="config-content" class="p-6 grid grid-cols-1 md:grid-cols-2 gap-5 origin-top">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">App Name</label>
+                        <input type="text" id="appName" value="My Awesome App" class="w-full rounded-lg border-gray-300 border p-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" oninput="updateData()">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Short Name</label>
+                        <input type="text" id="shortName" value="MyApp" class="w-full rounded-lg border-gray-300 border p-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Description</label>
+                        <textarea id="description" rows="2" class="w-full rounded-lg border-gray-300 border p-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">A progressive web app built with PWA Forge.</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Theme Color</label>
+                        <div class="flex gap-2">
+                            <input type="color" id="themeColor" value="#4f46e5" class="h-10 w-12 p-0 border-0 rounded cursor-pointer shadow-sm" oninput="updateData()">
+                            <input type="text" id="themeColorText" value="#4f46e5" class="flex-1 rounded-lg border-gray-300 border p-2 text-sm uppercase font-mono" readonly>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Background Color</label>
+                        <div class="flex gap-2">
+                            <input type="color" id="bgColor" value="#ffffff" class="h-10 w-12 p-0 border-0 rounded cursor-pointer shadow-sm" oninput="updateData()">
+                            <input type="text" id="bgColorText" value="#ffffff" class="flex-1 rounded-lg border-gray-300 border p-2 text-sm uppercase font-mono" readonly>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 2: Icon -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden transition-all duration-300" id="section-icon">
+                 <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center cursor-pointer select-none" onclick="toggleSection('icon-content-body', 'icon-icon-toggle')">
+                    <h2 class="font-semibold text-gray-700 flex items-center gap-2">
+                        <i class="fa-solid fa-image text-purple-500"></i> App Icon
+                    </h2>
+                    <i id="icon-icon-toggle" class="fa-solid fa-chevron-down rotate-icon text-gray-400"></i>
+                </div>
+                <div id="icon-content-body" class="p-6 origin-top">
+                    <div class="flex flex-col md:flex-row gap-6">
+                        <div class="flex-1 space-y-3">
+                            <label class="block w-full cursor-pointer bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 py-3 px-4 rounded-lg text-center transition text-sm font-medium border-dashed border-2">
+                                <i class="fa-solid fa-cloud-arrow-up mr-2 text-lg"></i> Upload Image
+                                <input type="file" id="iconInput" accept="image/*" class="hidden">
+                            </label>
+                            
+                            <div id="cropperWrapper" class="hidden bg-gray-900 rounded-lg overflow-hidden relative shadow-inner" style="height: 300px;">
+                                <img id="imageToCrop" src="" class="max-w-full block">
+                            </div>
+                            <div id="cropperControls" class="hidden flex gap-2">
+                                <button onclick="cropImage()" class="flex-1 bg-green-600 text-white py-2 rounded-lg text-sm hover:bg-green-700 font-medium shadow">Apply Crop</button>
+                                <button onclick="resetCrop()" class="px-4 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300">Cancel</button>
+                            </div>
+                        </div>
+                        <div class="flex flex-col items-center justify-center p-4 bg-gray-50 border-2 border-dashed border-gray-200 rounded-xl w-full md:w-48">
+                            <img id="finalIconPreview" src="https://via.placeholder.com/192x192?text=No+Icon" class="w-24 h-24 rounded-2xl shadow-sm bg-white object-contain border border-gray-200">
+                            <p class="text-[10px] text-gray-400 mt-2 text-center uppercase font-bold">Icon Preview</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 3: File Manager -->
+            <div id="fileManagerContainer" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-[500px] transition-all duration-300">
+                <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center cursor-pointer select-none" onclick="toggleFilesSection()">
+                    <h2 class="font-semibold text-gray-700 flex items-center gap-2">
+                        <i class="fa-solid fa-folder-tree text-yellow-500"></i> Assets Manager
+                    </h2>
+                    <div class="flex items-center gap-2">
+                        <div id="fileCountBadge" class="bg-gray-200 text-gray-600 text-xs px-2 py-1 rounded-full font-bold">0 Items</div>
+                        <button onclick="toggleFileHeight(event)" id="btnExpandFiles" class="text-gray-400 hover:text-blue-500 transition-colors w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-200" title="Expand View">
+                            <i class="fa-solid fa-up-right-and-down-left-from-center text-xs"></i>
+                        </button>
+                        <i id="icon-files-toggle" class="fa-solid fa-chevron-down rotate-icon text-gray-400 ml-1"></i>
+                    </div>
+                </div>
+                
+                <div id="fileManagerContent" class="flex-1 flex flex-col overflow-hidden">
+                    <div class="p-3 bg-white border-b border-gray-100 flex gap-2 flex-wrap">
+                        <button onclick="document.getElementById('fileInputMultiple').click()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-2 rounded shadow-sm transition flex items-center gap-2">
+                            <i class="fa-solid fa-plus"></i> Add Files
+                        </button>
+                        <button onclick="document.getElementById('folderInput').click()" class="bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200 text-xs px-3 py-2 rounded shadow-sm transition flex items-center gap-2">
+                            <i class="fa-regular fa-folder-open"></i> Add Folder
+                        </button>
+                        <button onclick="clearAllFiles()" class="ml-auto text-red-500 hover:text-red-700 hover:bg-red-50 text-xs px-3 py-2 rounded transition">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+
+                        <input type="file" id="fileInputMultiple" multiple class="hidden" onchange="handleFileSelect(this.files, false)">
+                        <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" onchange="handleFileSelect(this.files, true)">
+                    </div>
+
+                    <div class="flex-1 overflow-auto bg-gray-50 p-0 file-list-container relative">
+                        <div id="emptyState" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
+                            <i class="fa-solid fa-layer-group text-5xl mb-3 text-gray-300"></i>
+                            <p class="text-sm font-medium">No files added</p>
+                            <p class="text-xs">Drop your web project here</p>
+                        </div>
+                        <table class="w-full text-left text-sm" id="fileTable">
+                            <tbody id="fileListBody" class="bg-white divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Generate Button Area -->
+            <div class="pt-4">
+                <button id="generateBtn" onclick="generatePWA()" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold py-4 px-6 rounded-xl shadow-lg transition transform active:scale-95 flex items-center justify-center gap-3 text-lg">
+                    <i class="fa-solid fa-cube"></i> Generate & Download Package
+                </button>
+                
+                <div id="progressContainer" class="hidden mt-4 bg-white p-4 rounded-lg shadow-sm border border-gray-200">
+                    <div class="flex justify-between text-xs text-gray-500 mb-1">
+                        <span id="progressText" class="font-medium text-gray-700">Initializing...</span>
+                        <span id="progressPercent" class="font-bold text-blue-600">0%</span>
+                    </div>
+                    <div class="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                        <div id="progressBar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-300 relative" style="width: 0%">
+                             <div class="absolute inset-0 bg-white/30 animate-[shimmer_2s_infinite]"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- FULLSCREEN PREVIEW OVERLAY -->
+    <div id="previewOverlay" class="fixed inset-0 z-[100] bg-black/90 hidden flex items-center justify-center">
+        
+        <!-- Long Press Feedback -->
+        <div class="long-press-indicator" id="longPressIndicator">
+            <svg class="long-press-svg" width="80" height="80">
+                <circle cx="40" cy="40" r="36"></circle>
+            </svg>
+            <i class="fa-solid fa-fingerprint text-white text-2xl absolute"></i>
+        </div>
+
+        <!-- Hidden Close Button (Revealed after long press) -->
+        <button id="closePreviewBtn" onclick="closePreview()" class="absolute top-8 right-8 bg-red-600 hover:bg-red-700 text-white w-12 h-12 rounded-full shadow-2xl z-[110] hidden animate-bounce flex items-center justify-center text-xl">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+
+        <!-- Preview Container (Desktop: Phone Frame, Mobile: Full) -->
+        <div class="mobile-frame" id="mobileFrame">
+            <!-- Notch -->
+            <div class="notch"></div>
+            
+            <!-- App Content -->
+            <div class="flex flex-col h-full w-full bg-white relative overflow-hidden">
+                
+                <!-- 1. Simulated Status Bar -->
+                <div id="previewStatusBar" class="h-8 flex-none w-full bg-indigo-600 transition-colors duration-300 flex justify-between items-center px-6 pt-2 z-20">
+                    <span class="text-[10px] text-white/90 font-mono font-bold">10:24</span>
+                    <div class="flex gap-1.5 text-[10px] text-white/90">
+                        <i class="fa-solid fa-signal"></i>
+                        <i class="fa-solid fa-wifi"></i>
+                        <i class="fa-solid fa-battery-full"></i>
+                    </div>
+                </div>
+
+                <!-- 2. App Shell / Webview -->
+                <div id="previewContent" class="flex-1 relative bg-gray-100 overflow-hidden">
+                    
+                    <!-- Splash Screen (Fades out) -->
+                    <div class="absolute inset-0 flex flex-col items-center justify-center z-30 transition-opacity duration-700" id="previewSplash">
+                        <img id="previewSplashIcon" src="https://via.placeholder.com/128" class="w-24 h-24 rounded-3xl mb-6 shadow-2xl object-contain bg-white animate-pulse">
+                        <h2 id="previewSplashName" class="text-2xl font-bold text-gray-800 tracking-tight">My App</h2>
+                        <div class="mt-8 w-8 h-8 border-4 border-gray-200 border-t-white/80 rounded-full animate-spin opacity-70"></div>
+                        <p class="absolute bottom-10 text-xs opacity-50 font-mono">POWERED BY PWA FORGE</p>
+                    </div>
+
+                    <!-- Fake App UI (Behind Splash) -->
+                    <div id="previewFakeApp" class="absolute inset-0 flex flex-col bg-white hidden">
+                        <!-- App Header -->
+                        <div id="previewAppHeader" class="h-14 bg-indigo-600 flex items-center px-4 shadow-md text-white flex-none">
+                            <i class="fa-solid fa-bars mr-4 text-lg opacity-80"></i>
+                            <span id="previewHeaderName" class="font-semibold text-lg truncate">My App</span>
+                            <div class="ml-auto flex gap-4 opacity-80">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <i class="fa-solid fa-ellipsis-vertical"></i>
+                            </div>
+                        </div>
+                        <!-- Content Body -->
+                        <div class="flex-1 p-4 overflow-y-auto space-y-4">
+                            <!-- Helper Text -->
+                            <div class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded shadow-sm">
+                                <p class="text-sm text-blue-700 font-semibold">Preview Mode</p>
+                                <p class="text-xs text-blue-600 mt-1">This simulates the installed PWA UI. Your actual uploaded files will run once downloaded.</p>
+                            </div>
+                            
+                            <!-- Fake Cards to look like content -->
+                            <div class="h-32 bg-gray-100 rounded-xl animate-pulse"></div>
+                            <div class="h-32 bg-gray-100 rounded-xl animate-pulse delay-75"></div>
+                            <div class="h-32 bg-gray-100 rounded-xl animate-pulse delay-150"></div>
+                        </div>
+                        <!-- Bottom Nav -->
+                        <div class="h-16 border-t bg-white flex justify-around items-center text-gray-400">
+                            <i class="fa-solid fa-house text-blue-600 text-xl"></i>
+                            <i class="fa-solid fa-compass text-xl"></i>
+                            <i class="fa-solid fa-heart text-xl"></i>
+                            <i class="fa-solid fa-user text-xl"></i>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- Long Press Hint Overlay (Shows briefly) -->
+            <div id="lpHint" class="absolute bottom-10 left-0 right-0 text-center text-white/50 text-xs pointer-events-none z-50">
+                Long press anywhere to close
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Hidden Canvas -->
+    <canvas id="cropCanvas" class="hidden"></canvas>
+
+    <!-- JS Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+
+    <script>
+        // --- State ---
+        let fileStore = []; 
+        let nextId = 1;
+        let cropper = null;
+        let finalIconBlob = null;
+        let filesExpanded = false;
+
+        // Long Press Logic Variables
+        let pressTimer;
+        const PRESS_DURATION = 1000; // 1s
+        const overlay = document.getElementById('previewOverlay');
+        const frame = document.getElementById('mobileFrame');
+        const indicator = document.getElementById('longPressIndicator');
+        const circle = indicator.querySelector('circle');
+        const closeBtn = document.getElementById('closePreviewBtn');
+
+        // --- Init ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // Setup Long Press
+            setupLongPress();
+            updateData();
+        });
+
+        // --- Preview Logic ---
+        function openPreview() {
+            overlay.classList.remove('hidden');
+            closeBtn.classList.add('hidden'); // Ensure close button starts hidden
+            
+            // Simulate App Boot
+            const splash = document.getElementById('previewSplash');
+            const fakeApp = document.getElementById('previewFakeApp');
+            
+            // Reset state
+            splash.style.opacity = '1';
+            splash.style.display = 'flex';
+            fakeApp.classList.add('hidden');
+
+            // Boot Sequence
+            setTimeout(() => {
+                splash.style.opacity = '0';
+                setTimeout(() => {
+                    splash.style.display = 'none';
+                    fakeApp.classList.remove('hidden');
+                }, 700);
+            }, 2000);
+        }
+
+        function closePreview() {
+            overlay.classList.add('hidden');
+        }
+
+        function setupLongPress() {
+            const startHandler = (e) => {
+                // Ignore if clicking close button
+                if (e.target.closest('#closePreviewBtn')) return;
+
+                indicator.style.opacity = '1';
+                indicator.style.left = (e.touches ? e.touches[0].clientX : e.clientX) + 'px';
+                indicator.style.top = (e.touches ? e.touches[0].clientY : e.clientY) + 'px';
+                
+                // Start circle animation
+                circle.style.transition = `stroke-dashoffset ${PRESS_DURATION}ms linear`;
+                setTimeout(() => circle.style.strokeDashoffset = '0', 10);
+
+                pressTimer = setTimeout(() => {
+                    // Success!
+                    indicator.style.opacity = '0';
+                    closeBtn.classList.remove('hidden');
+                    // Reset circle
+                    circle.style.transition = 'none';
+                    circle.style.strokeDashoffset = '200';
+                }, PRESS_DURATION);
+            };
+
+            const endHandler = () => {
+                clearTimeout(pressTimer);
+                indicator.style.opacity = '0';
+                // Reset circle
+                circle.style.transition = 'none';
+                circle.style.strokeDashoffset = '200';
+            };
+
+            // Attach to overlay (captures everything)
+            overlay.addEventListener('mousedown', startHandler);
+            overlay.addEventListener('touchstart', startHandler);
+            overlay.addEventListener('mouseup', endHandler);
+            overlay.addEventListener('mouseleave', endHandler);
+            overlay.addEventListener('touchend', endHandler);
+        }
+
+        // --- UI Updates ---
+        function updateData() {
+            const color = document.getElementById('themeColor').value;
+            const bg = document.getElementById('bgColor').value;
+            const name = document.getElementById('appName').value || 'My App';
+
+            document.getElementById('themeColorText').value = color;
+            document.getElementById('bgColorText').value = bg;
+
+            // Update Preview Elements
+            document.getElementById('previewStatusBar').style.backgroundColor = color;
+            document.getElementById('previewAppHeader').style.backgroundColor = color;
+            document.getElementById('previewHeaderName').innerText = name;
+            
+            document.getElementById('previewSplash').style.backgroundColor = bg;
+            document.getElementById('previewSplashName').innerText = name;
+            document.getElementById('previewSplashName').style.color = getContrastYIQ(bg);
+        }
+
+        function getContrastYIQ(hexcolor){
+            hexcolor = hexcolor.replace("#", "");
+            var r = parseInt(hexcolor.substr(0,2),16);
+            var g = parseInt(hexcolor.substr(2,2),16);
+            var b = parseInt(hexcolor.substr(4,2),16);
+            var yiq = ((r*299)+(g*587)+(b*114))/1000;
+            return (yiq >= 128) ? '#1f2937' : '#ffffff';
+        }
+
+        // --- Section Toggles ---
+        function toggleSection(contentId, iconId) {
+            const content = document.getElementById(contentId);
+            const icon = document.getElementById(iconId);
+            content.classList.toggle('hidden');
+            icon.classList.toggle('rotate-closed');
+        }
+
+        function toggleFilesSection() {
+            const container = document.getElementById('fileManagerContainer');
+            const content = document.getElementById('fileManagerContent');
+            const icon = document.getElementById('icon-files-toggle');
+            
+            if (content.classList.contains('hidden')) {
+                content.classList.remove('hidden');
+                container.classList.remove('h-auto');
+                container.classList.add(filesExpanded ? 'h-[800px]' : 'h-[500px]');
+                icon.classList.remove('rotate-closed');
+            } else {
+                content.classList.add('hidden');
+                container.classList.remove('h-[500px]');
+                container.classList.remove('h-[800px]');
+                container.classList.add('h-auto');
+                icon.classList.add('rotate-closed');
+            }
+        }
+
+        function toggleFileHeight(e) {
+            e.stopPropagation();
+            const container = document.getElementById('fileManagerContainer');
+            const btn = document.getElementById('btnExpandFiles');
+            const content = document.getElementById('fileManagerContent');
+            
+            if (content.classList.contains('hidden')) toggleFilesSection();
+
+            if (filesExpanded) {
+                container.classList.remove('h-[800px]');
+                container.classList.add('h-[500px]');
+                btn.innerHTML = '<i class="fa-solid fa-up-right-and-down-left-from-center text-xs"></i>';
+                filesExpanded = false;
+            } else {
+                container.classList.remove('h-[500px]');
+                container.classList.add('h-[800px]');
+                btn.innerHTML = '<i class="fa-solid fa-down-left-and-up-right-to-center text-xs"></i>';
+                filesExpanded = true;
+            }
+        }
+
+        // --- File Manager (No Logic Changes from v3, just UI) ---
+        function formatBytes(bytes, decimals = 2) {
+            if (!+bytes) return '0 B';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+        }
+        function escapeHtml(text) {
+            if (!text) return "";
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        function handleFileSelect(files, isFolderUpload) {
+            if (!files.length) return;
+            const newFiles = Array.from(files);
+            let prefixToRemove = "";
+            if (isFolderUpload && newFiles.length > 0) {
+                const firstPath = newFiles[0].webkitRelativePath;
+                if (firstPath && firstPath.includes('/')) {
+                    const possibleRoot = firstPath.split('/')[0] + '/';
+                    if (newFiles.every(f => f.webkitRelativePath.startsWith(possibleRoot))) {
+                        prefixToRemove = possibleRoot;
+                    }
+                }
+            }
+            newFiles.forEach(file => {
+                let cleanPath = file.webkitRelativePath || file.name;
+                if (prefixToRemove && cleanPath.startsWith(prefixToRemove)) {
+                    cleanPath = cleanPath.substring(prefixToRemove.length);
+                }
+                fileStore.push({ id: nextId++, fileObj: file, path: cleanPath, size: file.size, type: file.type || 'unknown' });
+            });
+            renderFileManager();
+            document.getElementById('fileInputMultiple').value = '';
+            document.getElementById('folderInput').value = '';
+        }
+
+        function renderFileManager() {
+            const tbody = document.getElementById('fileListBody');
+            tbody.innerHTML = '';
+            if (fileStore.length === 0) {
+                document.getElementById('emptyState').classList.remove('hidden');
+                document.getElementById('fileCountBadge').innerText = '0 Items';
+                return;
+            }
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('fileCountBadge').innerText = `${fileStore.length} Items`;
+
+            fileStore.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-blue-50 group animate-fade-in transition-colors";
+                let iconClass = "fa-file text-gray-400";
+                const p = item.path.toLowerCase();
+                if (p.endsWith('.html')) iconClass = "fa-file-code text-orange-500";
+                else if (p.endsWith('.css')) iconClass = "fa-file-code text-blue-500";
+                else if (p.endsWith('.js')) iconClass = "fa-file-code text-yellow-500";
+                else if (p.match(/\.(jpg|jpeg|png|gif|webp)$/i)) iconClass = "fa-file-image text-purple-500";
+
+                tr.innerHTML = `
+                    <td class="px-4 py-3 text-center"><i class="fa-solid ${iconClass} text-lg"></i></td>
+                    <td class="px-4 py-3">
+                        <div class="flex items-center gap-2">
+                            <input type="text" class="bg-transparent border border-transparent hover:border-gray-300 focus:border-blue-500 focus:bg-white rounded px-2 py-1 w-full text-sm outline-none transition" value="${escapeHtml(item.path)}" onchange="updateFilePath(${item.id}, this.value)">
+                            <i class="fa-solid fa-pencil text-gray-300 text-xs group-hover:text-gray-500"></i>
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 text-gray-500 text-xs font-mono w-24">${formatBytes(item.size)}</td>
+                    <td class="px-4 py-3 text-right w-16">
+                        <button onclick="deleteFile(${item.id})" class="text-gray-400 hover:text-red-500 transition p-2 rounded-full hover:bg-red-50"><i class="fa-solid fa-trash-can"></i></button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        function updateFilePath(id, newPath) {
+            const item = fileStore.find(f => f.id === id);
+            if (item) item.path = newPath.trim();
+        }
+        function deleteFile(id) {
+            fileStore = fileStore.filter(f => f.id !== id);
+            renderFileManager();
+        }
+        function clearAllFiles() {
+            if(confirm('Clear all files?')) { fileStore = []; renderFileManager(); }
+        }
+
+        // --- Cropper ---
+        const iconInput = document.getElementById('iconInput');
+        const imageToCrop = document.getElementById('imageToCrop');
+        iconInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                const url = URL.createObjectURL(e.target.files[0]);
+                imageToCrop.src = url;
+                document.getElementById('cropperWrapper').classList.remove('hidden');
+                document.getElementById('cropperControls').classList.remove('hidden');
+                if (cropper) cropper.destroy();
+                cropper = new Cropper(imageToCrop, { aspectRatio: 1, viewMode: 1, autoCropArea: 0.8 });
+            }
+        });
+        function cropImage() {
+            if (!cropper) return;
+            const canvas = cropper.getCroppedCanvas({ width: 512, height: 512 });
+            canvas.toBlob((blob) => {
+                finalIconBlob = blob;
+                const url = URL.createObjectURL(blob);
+                document.getElementById('finalIconPreview').src = url;
+                document.getElementById('previewSplashIcon').src = url;
+                resetCrop();
+            }, 'image/png');
+        }
+        function resetCrop() {
+            document.getElementById('cropperWrapper').classList.add('hidden');
+            document.getElementById('cropperControls').classList.add('hidden');
+            if (cropper) { cropper.destroy(); cropper = null; }
+            iconInput.value = '';
+        }
+
+        // --- Generator (Zip) ---
+        async function generatePWA() {
+            const btn = document.getElementById('generateBtn');
+            const progress = document.getElementById('progressContainer');
+            const bar = document.getElementById('progressBar');
+            const pctText = document.getElementById('progressPercent');
+            const statusText = document.getElementById('progressText');
+
+            if (fileStore.length === 0) { alert("Please add some files."); return; }
+            if (!fileStore.some(f => f.path === 'index.html' || f.path.endsWith('/index.html'))) {
+                if(!confirm("No 'index.html' found. Continue?")) return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+            progress.classList.remove('hidden');
+
+            const setProg = (p, t) => { bar.style.width = p + '%'; pctText.innerText = p + '%'; statusText.innerText = t; };
+
+            try {
+                const zip = new JSZip();
+                setProg(10, "Compressing Assets...");
+                
+                const cachePaths = [];
+                fileStore.forEach(item => {
+                    zip.file(item.path, item.fileObj);
+                    cachePaths.push(`'./${item.path.split('/').map(encodeURIComponent).join('/')}'`);
+                });
+
+                setProg(40, "Generating Icons...");
+                if (finalIconBlob) {
+                    zip.file("icons/icon-512x512.png", finalIconBlob);
+                    zip.file("icons/icon-192x192.png", await resizeBlob(finalIconBlob, 192, 192));
+                } else {
+                    const dummy = await createDummyIcon();
+                    zip.file("icons/icon-512x512.png", dummy);
+                    zip.file("icons/icon-192x192.png", await resizeBlob(dummy, 192, 192));
+                }
+
+                setProg(70, "Creating Service Worker...");
+                const manifest = {
+                    name: document.getElementById('appName').value,
+                    short_name: document.getElementById('shortName').value,
+                    start_url: "./index.html",
+                    display: "standalone",
+                    background_color: document.getElementById('bgColor').value,
+                    theme_color: document.getElementById('themeColor').value,
+                    icons: [
+                        { src: "./icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+                        { src: "./icons/icon-512x512.png", sizes: "512x512", type: "image/png" }
+                    ]
+                };
+                zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+
+                const swContent = `const CACHE_NAME='${manifest.short_name.replace(/\s+/g,'')}-v1';
+const ASSETS = ['./','./index.html','./manifest.json','./icons/icon-192x192.png','./icons/icon-512x512.png',${cachePaths.join(',')}];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(ASSETS)))});
+self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.map(c=>{if(c!==CACHE_NAME)return caches.delete(c)}))))});`;
+                zip.file("sw.js", swContent);
+
+                zip.file("README_INSTALL.txt", `1. Upload files to server.\n2. Add to <head>:\n<link rel="manifest" href="./manifest.json">\n<meta name="theme-color" content="${manifest.theme_color}">\n<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')<\/script>`);
+
+                setProg(90, "Finalizing Zip...");
+                const content = await zip.generateAsync({type:"blob"});
+                saveAs(content, `${manifest.short_name.replace(/\s+/g,'_')}_PWA.zip`);
+                
+                setProg(100, "Download Started!");
+                setTimeout(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-cube"></i> Generate & Download Package';
+                    progress.classList.add('hidden');
+                }, 2000);
+
+            } catch(e) {
+                alert("Error: " + e.message);
+                btn.disabled = false;
+            }
+        }
+
+        function resizeBlob(blob, w, h) {
+            return new Promise(resolve => {
+                const img = new Image();
+                img.onload = () => {
+                    const c = document.createElement('canvas'); c.width = w; c.height = h;
+                    c.getContext('2d').drawImage(img, 0, 0, w, h);
+                    c.toBlob(resolve, 'image/png');
+                };
+                img.src = URL.createObjectURL(blob);
+            });
+        }
+        function createDummyIcon() {
+            return new Promise(resolve => {
+                const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = document.getElementById('themeColor').value; ctx.fillRect(0,0,512,512);
+                ctx.fillStyle = 'white'; ctx.font = 'bold 200px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(document.getElementById('shortName').value.substring(0,2).toUpperCase(), 256, 256);
+                c.toBlob(resolve, 'image/png');
+            });
+        }
+    </script>
+</body>
+</html>
